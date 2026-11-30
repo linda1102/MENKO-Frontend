@@ -1,8 +1,8 @@
-
+import 'package:fe_menko/pages/admin/adminHomePage.dart';
 import 'package:flutter/material.dart';
-
-import 'Config/app_theme.dart';
+import 'config/app_theme.dart';
 import 'splash/splashScreen.dart';
+import 'pages/loginPage.dart';
 
 class MenkoApp extends StatelessWidget {
   const MenkoApp({super.key});
@@ -16,6 +16,8 @@ class MenkoApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (context) => const SplashScreen(),
+        '/login': (context) => const LoginPage(),
+        '/admin-home': (context) => const AdminHomePage(),
       },
     );
   }

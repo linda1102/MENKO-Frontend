@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../config/app_colors.dart';
 import '../../widgets/adminBottomNav.dart';
+import 'adminReportsPage.dart';
 import 'adminMenuPage.dart';
 import 'adminOrdersPage.dart';
 
@@ -45,10 +47,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
         child: _selectedIndex == 0
             ? _buildDashboard()
             : _selectedIndex == 1
-                ? const AdminMenuPage()
-                : _selectedIndex == 2
-                    ? const AdminOrdersPage()
-                    : _buildPlaceholder(),
+            ? const AdminMenuPage()
+            : _selectedIndex == 2
+            ? const AdminOrdersPage()
+            : _selectedIndex == 3
+            ? const ReportsPage()
+            : _buildPlaceholder(),
       ),
       bottomNavigationBar: AdminBottomNav(
         selectedIndex: _selectedIndex,
@@ -57,11 +61,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
             _selectedIndex = index;
           });
 
-          if (index > 2) {
-            _showComingSoon(
-              context,
-              AdminBottomNav.labels[index],
-            );
+          if (index == 4) {
+            _showComingSoon(context, AdminBottomNav.labels[index]);
           }
         },
       ),
@@ -153,10 +154,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               ),
                               child: IconButton(
                                 onPressed: () {
-                                  _showComingSoon(
-                                    context,
-                                    'Notifikasi',
-                                  );
+                                  _showComingSoon(context, 'Notifikasi');
                                 },
                                 icon: const Icon(
                                   Icons.notifications_none_rounded,
@@ -404,10 +402,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         icon: Icons.category_rounded,
                         title: 'Categories',
                         onTap: () {
-                          _showComingSoon(
-                            context,
-                            'Categories',
-                          );
+                          _showComingSoon(context, 'Categories');
                         },
                       ),
                     ),
@@ -417,10 +412,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         icon: Icons.bar_chart_rounded,
                         title: 'Reports',
                         onTap: () {
-                          _showComingSoon(
-                            context,
-                            'Reports',
-                          );
+                          _showComingSoon(context, 'Reports');
                         },
                       ),
                     ),
@@ -447,9 +439,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFF0E9EA),
-        ),
+        border: Border.all(color: const Color(0xFFF0E9EA)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.025),
@@ -468,11 +458,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
               color: const Color(0xFFF9E7EB),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(
-              icon,
-              color: AppColors.primary,
-              size: 21,
-            ),
+            child: Icon(icon, color: AppColors.primary, size: 21),
           ),
           const SizedBox(height: 15),
           Text(
@@ -514,16 +500,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 16,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: const Color(0xFFF0E9EA),
-          ),
+          border: Border.all(color: const Color(0xFFF0E9EA)),
         ),
         child: Row(
           children: [
@@ -534,11 +515,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 color: const Color(0xFFF9E7EB),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(
-                icon,
-                color: AppColors.primary,
-                size: 21,
-              ),
+              child: Icon(icon, color: AppColors.primary, size: 21),
             ),
             const SizedBox(width: 10),
             Expanded(

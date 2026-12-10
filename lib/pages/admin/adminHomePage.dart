@@ -1,11 +1,20 @@
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../config/app_colors.dart';
+import '../../services/api.dart';
 import '../../widgets/adminBottomNav.dart';
 import 'adminReportsPage.dart';
 import 'adminMenuPage.dart';
 import 'adminOrdersPage.dart';
+import 'adminProfilePage.dart';
+
+const _ink = Color(0xFF252329);
+const _muted = Color(0xFF89868B);
+const _white = Colors.white;
+const _line = Color(0xFFF0EEEE);
+const _maroon = Color(0xFFB51F3A);
+const _lightMaroon = Color(0xFFF9E9ED);
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({super.key});
@@ -17,434 +26,467 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage> {
   int _selectedIndex = 0;
 
-  void _showComingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature belum tersedia.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  String _getGreeting() {
-    final hour = DateTime.now().hour;
-
-    if (hour >= 5 && hour < 12) {
-      return 'Good morning,';
-    } else if (hour >= 12 && hour < 18) {
-      return 'Good afternoon,';
-    } else {
-      return 'Good evening,';
-    }
+  void _changePage(int index) {
+    setState(() => _selectedIndex = index);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FB),
+      backgroundColor: _white,
       body: SafeArea(
         top: false,
-        child: _selectedIndex == 0
-            ? _buildDashboard()
-            : _selectedIndex == 1
-            ? const AdminMenuPage()
-            : _selectedIndex == 2
-            ? const AdminOrdersPage()
-            : _selectedIndex == 3
-            ? const ReportsPage()
-            : _buildPlaceholder(),
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: [
+            _AdminDashboard(onNavigate: _changePage),
+            const AdminMenuPage(),
+            const AdminOrdersPage(),
+            const ReportsPage(),
+            const AdminProfilePage(),
+          ],
+        ),
       ),
       bottomNavigationBar: AdminBottomNav(
         selectedIndex: _selectedIndex,
-        onTap: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-
-          if (index == 4) {
-            _showComingSoon(context, AdminBottomNav.labels[index]);
-          }
-        },
+        onTap: _changePage,
       ),
     );
   }
+}
 
-  Widget _buildDashboard() {
-    return SingleChildScrollView(
-      child: Column(
+class _AdminDashboard extends StatefulWidget {
+  final Function(int) onNavigate;
+
+  const _AdminDashboard({required this.onNavigate});
+
+  @override
+  State<_AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<_AdminDashboard> {
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  int _totalOrders = 0;
+  int _totalProducts = 0;
+  int _totalCategories = 0;
+  int _totalTransactions = 0;
+  num _totalRevenue = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final results = await Future.wait([
+        ApiService.get('/reports/dashboard'),
+        ApiService.get('/products'),
+        ApiService.get('/categories'),
+      ]);
+
+      final dashboard = results[0] is Map ? results[0]['data'] : null;
+      final products = results[1] is Map ? results[1]['data'] : null;
+      final categories = results[2] is Map ? results[2]['data'] : null;
+
+      if (dashboard is! Map || products is! List || categories is! List) {
+        throw Exception('Invalid dashboard data format.');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _totalRevenue = dashboard['totalRevenue'] is num
+            ? dashboard['totalRevenue']
+            : num.tryParse('${dashboard['totalRevenue']}') ?? 0;
+
+        _totalTransactions = _toInt(dashboard['totalTransactions']);
+        _totalOrders = _toInt(dashboard['totalOrders']);
+        _totalProducts = products.length;
+        _totalCategories = categories.length;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  int _toInt(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString()) ?? 0;
+  }
+
+  String _formatRupiah(num amount) {
+    final value = amount.round().toString();
+
+    final formatted = value.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (match) => '${match[1]}.',
+    );
+
+    return 'Rp $formatted';
+  }
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+
+    if (hour >= 5 && hour < 11) return 'Good Morning';
+    if (hour >= 11 && hour < 15) return 'Good Afternoon';
+    return 'Good Evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      color: _maroon,
+      onRefresh: _loadDashboard,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
         children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(30),
-              bottomRight: Radius.circular(30),
-            ),
-            child: Container(
-              width: double.infinity,
-              height: 220,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF8B0018),
-                    Color(0xFFAC102A),
-                    Color(0xFFC51F2B),
-                  ],
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned(
-                    top: -100,
-                    right: -80,
-                    child: Container(
-                      width: 300,
-                      height: 300,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.04),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 30,
-                    right: -100,
-                    child: Container(
-                      width: 350,
-                      height: 250,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        borderRadius: BorderRadius.circular(150),
-                      ),
-                      transform: Matrix4.rotationZ(-0.5),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -120,
-                    left: -80,
-                    child: Container(
-                      width: 350,
-                      height: 250,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.035),
-                        borderRadius: BorderRadius.circular(150),
-                      ),
-                      transform: Matrix4.rotationZ(-0.4),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      24,
-                      MediaQuery.of(context).padding.top + 16,
-                      24,
-                      20,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              width: 54,
-                              height: 54,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.88),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: IconButton(
-                                onPressed: () {
-                                  _showComingSoon(context, 'Notifikasi');
-                                },
-                                icon: const Icon(
-                                  Icons.notifications_none_rounded,
-                                  color: Color(0xFF9B1027),
-                                  size: 25,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _getGreeting(),
-                          style: GoogleFonts.poppins(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w400,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          'Admin',
-                          style: GoogleFonts.poppins(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            height: 1.15,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Here is your business overview for today.',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w400,
-                            color: Colors.white.withValues(alpha: 0.85),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
+          _header(),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 18,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Total Revenue',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Rp 0',
-                          style: GoogleFonts.poppins(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF1C1C24),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.trending_up_rounded,
-                              color: AppColors.primary,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '0 transactions',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    width: 65,
-                    height: 65,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF9E7EB),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.bar_chart_rounded,
-                      size: 32,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Row(
-              children: [
-                Text(
-                  'Business Overview',
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF302826),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 30),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _overviewCard(
-                        icon: Icons.receipt_long_rounded,
-                        title: 'Total Orders',
-                        value: '0',
-                        subtitle: 'Orders today',
-                      ),
+                if (_isLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 90),
+                    child: Center(
+                      child: CircularProgressIndicator(color: _maroon),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _overviewCard(
-                        icon: Icons.restaurant_menu_rounded,
-                        title: 'Products',
-                        value: '0',
-                        subtitle: 'Menu items',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _overviewCard(
-                        icon: Icons.category_rounded,
-                        title: 'Categories',
-                        value: '0',
-                        subtitle: 'Menu categories',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _overviewCard(
-                        icon: Icons.people_alt_rounded,
-                        title: 'Users',
-                        value: '0',
-                        subtitle: 'Admin & cashier',
-                      ),
-                    ),
-                  ],
-                ),
+                  )
+                else if (_errorMessage != null)
+                  _errorState()
+                else
+                  _dashboardContent(),
               ],
             ),
           ),
-          const SizedBox(height: 28),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Row(
-              children: [
-                Text(
-                  'Quick Actions',
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF302826),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _quickAction(
-                        icon: Icons.restaurant_menu_rounded,
-                        title: 'Manage Menu',
-                        onTap: () {
-                          setState(() {
-                            _selectedIndex = 1;
-                          });
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _quickAction(
-                        icon: Icons.receipt_long_rounded,
-                        title: 'Manage Orders',
-                        onTap: () {
-                          setState(() {
-                            _selectedIndex = 2;
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _quickAction(
-                        icon: Icons.category_rounded,
-                        title: 'Categories',
-                        onTap: () {
-                          _showComingSoon(context, 'Categories');
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _quickAction(
-                        icon: Icons.bar_chart_rounded,
-                        title: 'Reports',
-                        onTap: () {
-                          _showComingSoon(context, 'Reports');
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 30),
         ],
       ),
     );
   }
 
-  Widget _overviewCard({
+  Widget _header() {
+    final topPadding = MediaQuery.of(context).padding.top;
+
+    return Container(
+      height: 175 + topPadding,
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF9D102D),
+            Color(0xFFC51F3D),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(35),
+          bottomRight: Radius.circular(35),
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -85,
+            right: 15,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.035),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 65,
+            right: 90,
+            child: Container(
+              width: 130,
+              height: 130,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.025),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(24, topPadding + 20, 24, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.95),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: IconButton(
+                      onPressed: _loadDashboard,
+                      icon: const Icon(
+                        Icons.notifications_none_rounded,
+                        color: _maroon,
+                        size: 23,
+                      ),
+                      tooltip: 'Refresh dashboard',
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.only(left: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        color: Colors.white70,
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_greeting()},',
+                        style: GoogleFonts.poppins(
+                          fontSize: 15,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      Text(
+                        'Admin',
+                        style: GoogleFonts.poppins(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Here is your restaurant activity summary today.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 10,
+                    color: Colors.white.withOpacity(0.85),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dashboardContent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _revenueCard(),
+        const SizedBox(height: 30),
+        _sectionTitle('Business Overview'),
+        const SizedBox(height: 14),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 13,
+          mainAxisSpacing: 13,
+          childAspectRatio: 0.95,
+          children: [
+            _statCard(
+              icon: Icons.receipt_long_rounded,
+              title: 'Total Orders',
+              value: _totalOrders.toString(),
+              subtitle: 'All orders',
+            ),
+            _statCard(
+              icon: Icons.restaurant_menu_rounded,
+              title: 'Products',
+              value: _totalProducts.toString(),
+              subtitle: 'Total products',
+            ),
+            _statCard(
+              icon: Icons.category_rounded,
+              title: 'Categories',
+              value: _totalCategories.toString(),
+              subtitle: 'Menu categories',
+            ),
+            _statCard(
+              icon: Icons.payments_rounded,
+              title: 'Transactions',
+              value: _totalTransactions.toString(),
+              subtitle: 'Successful payments',
+            ),
+          ],
+        ),
+        const SizedBox(height: 30),
+        _sectionTitle('Quick Actions'),
+        const SizedBox(height: 8),
+        _actionButton(
+          Icons.restaurant_menu_rounded,
+          'Manage Menu',
+          'Manage products and menu availability',
+          () => widget.onNavigate(1),
+        ),
+        _actionButton(
+          Icons.receipt_long_rounded,
+          'Manage Orders',
+          'View and manage customer orders',
+          () => widget.onNavigate(2),
+        ),
+        _actionButton(
+          Icons.bar_chart_rounded,
+          'Sales Reports',
+          'View sales performance and reports',
+          () => widget.onNavigate(3),
+        ),
+      ],
+    );
+  }
+
+  Widget _revenueCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(21),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: _line),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.035),
+            blurRadius: 20,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total Revenue',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: _muted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _formatRupiah(_totalRevenue),
+                    style: GoogleFonts.poppins(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.trending_up_rounded,
+                      color: _maroon,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Revenue from paid payments',
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          color: _muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 82,
+            height: 82,
+            decoration: const BoxDecoration(
+              color: _lightMaroon,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.bar_chart_rounded,
+              color: _maroon,
+              size: 37,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: GoogleFonts.poppins(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        color: _ink,
+      ),
+    );
+  }
+
+  Widget _statCard({
     required IconData icon,
     required String title,
     required String value,
     required String subtitle,
   }) {
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF0E9EA)),
+        borderRadius: BorderRadius.circular(23),
+        border: Border.all(color: _line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withOpacity(0.025),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -452,38 +494,44 @@ class _AdminHomePageState extends State<AdminHomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 51,
+            height: 51,
             decoration: BoxDecoration(
-              color: const Color(0xFFF9E7EB),
-              borderRadius: BorderRadius.circular(13),
+              color: _lightMaroon,
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, color: AppColors.primary, size: 21),
+            child: Icon(
+              icon,
+              color: _maroon,
+              size: 24,
+            ),
           ),
-          const SizedBox(height: 15),
+          const Spacer(),
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.poppins(
               fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: Colors.grey.shade600,
+              color: _muted,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             value,
             style: GoogleFonts.poppins(
-              fontSize: 26,
+              fontSize: 25,
               fontWeight: FontWeight.w800,
-              color: const Color(0xFF302826),
+              color: _ink,
             ),
           ),
-          const SizedBox(height: 3),
           Text(
             subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.poppins(
-              fontSize: 10,
-              color: Colors.grey.shade500,
+              fontSize: 9,
+              color: const Color(0xFFB0ADB1),
             ),
           ),
         ],
@@ -491,47 +539,60 @@ class _AdminHomePageState extends State<AdminHomePage> {
     );
   }
 
-  Widget _quickAction({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
+  Widget _actionButton(
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFF0E9EA)),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _line),
         ),
         child: Row(
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 43,
+              height: 43,
               decoration: BoxDecoration(
-                color: const Color(0xFFF9E7EB),
+                color: _lightMaroon,
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: AppColors.primary, size: 21),
+              child: Icon(icon, color: _maroon, size: 21),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 13),
             Expanded(
-              child: Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF302826),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _ink,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: _muted,
+                    ),
+                  ),
+                ],
               ),
             ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 12,
-              color: Colors.grey.shade400,
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: _muted,
             ),
           ],
         ),
@@ -539,24 +600,44 @@ class _AdminHomePageState extends State<AdminHomePage> {
     );
   }
 
-  Widget _buildPlaceholder() {
-    final title = AdminBottomNav.labels[_selectedIndex];
-
-    return Center(
+  Widget _errorState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 55),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.construction_rounded,
-            size: 45,
-            color: AppColors.primary.withValues(alpha: 0.7),
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 42,
+            color: _muted,
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 12),
           Text(
-            title,
+            'Unable to Load Dashboard',
             style: GoogleFonts.poppins(
-              fontSize: 20,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
+              color: _ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _errorMessage ?? 'Something went wrong.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 11,
+              color: _muted,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: _loadDashboard,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: _maroon,
+            ),
+            label: Text(
+              'Try Again',
+              style: GoogleFonts.poppins(color: _maroon),
             ),
           ),
         ],

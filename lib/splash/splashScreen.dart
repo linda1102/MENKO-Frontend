@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../config/app_colors.dart';
 
@@ -32,7 +33,6 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(seconds: 3),
     );
 
-    // Logo fade in
     _logoFade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(
@@ -42,7 +42,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Logo zoom in
     _logoScale = Tween<double>(
       begin: 0.75,
       end: 1.0,
@@ -57,7 +56,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Nama MENKO fade in
     _nameFade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(
@@ -67,7 +65,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Nama MENKO slide ke atas
     _nameSlide = Tween<Offset>(
       begin: const Offset(0, 0.35),
       end: Offset.zero,
@@ -82,7 +79,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Tagline muncul
     _taglineFade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(
@@ -92,7 +88,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Loading muncul belakangan
     _loadingFade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(
@@ -105,12 +100,12 @@ class _SplashScreenState extends State<SplashScreen>
     _startAnimation();
   }
 
-  // Menjalankan animasi dan pindah ke login
   Future<void> _startAnimation() async {
     await _controller.forward();
 
-    // Jeda sebentar setelah animasi selesai
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(
+      const Duration(milliseconds: 500),
+    );
 
     if (!mounted) return;
 
@@ -141,7 +136,6 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Logo animation
                     FadeTransition(
                       opacity: _logoFade,
                       child: ScaleTransition(
@@ -155,7 +149,6 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
 
-                    // MENKO name animation
                     Transform.translate(
                       offset: const Offset(0, -60),
                       child: FadeTransition(
@@ -172,17 +165,18 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
 
-                    // Tagline animation
                     Transform.translate(
                       offset: const Offset(0, -48),
                       child: FadeTransition(
                         opacity: _taglineFade,
                         child: Text(
-                          'A Bowl Full of Happiness',
-                          style: TextStyle(
-                            fontSize: isDesktop ? 15 : 13,
+                          'A Bowl of Happiness in Every Serving',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: isDesktop ? 15 : 12,
                             color: AppColors.textSecondary,
-                            letterSpacing: 0.5,
+                            letterSpacing: 0.3,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ),
@@ -190,7 +184,6 @@ class _SplashScreenState extends State<SplashScreen>
 
                     const SizedBox(height: 24),
 
-                    // Loading animation
                     FadeTransition(
                       opacity: _loadingFade,
                       child: const SizedBox(

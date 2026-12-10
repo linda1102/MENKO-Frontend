@@ -1,4 +1,5 @@
 import 'package:fe_menko/pages/admin/adminHomePage.dart';
+import 'package:fe_menko/pages/cashier/cashierHomePage.dart';
 import 'package:flutter/material.dart';
 import 'config/app_theme.dart';
 import 'splash/splashScreen.dart';
@@ -18,6 +19,7 @@ class MenkoApp extends StatelessWidget {
         '/': (context) => const SplashScreen(),
         '/login': (context) => const LoginPage(),
         '/admin-home': (context) => const AdminHomePage(),
+        '/cashier-home': (context) => const CashierHomePage(),
       },
     );
   }

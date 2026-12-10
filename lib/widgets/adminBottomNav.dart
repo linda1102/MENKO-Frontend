@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../config/app_colors.dart';
 
 class AdminBottomNav extends StatelessWidget {
@@ -23,7 +25,7 @@ class AdminBottomNav extends StatelessWidget {
     'Home',
     'Menu',
     'Orders',
-    'Report',
+    'Reports',
     'Profile',
   ];
 
@@ -65,22 +67,22 @@ class AdminBottomNav extends StatelessWidget {
                         children: [
                           Icon(
                             icons[index],
-                            size: 24,
+                            size: 23,
                             color: isSelected
                                 ? AppColors.primary
-                                : Colors.grey.shade500,
+                                : const Color(0xFF99969B),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             labels[index],
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontSize: 10,
                               fontWeight: isSelected
                                   ? FontWeight.w600
                                   : FontWeight.w400,
                               color: isSelected
                                   ? AppColors.primary
-                                  : Colors.grey.shade500,
+                                  : const Color(0xFF99969B),
                             ),
                           ),
                         ],

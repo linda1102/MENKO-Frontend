@@ -1,7 +1,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../config/app_colors.dart';
+import '../../services/api.dart';
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
@@ -19,79 +21,351 @@ class _ReportsPageState extends State<ReportsPage> {
     'This Month',
   ];
 
-  final List<Map<String, dynamic>> _transactions = [
-    {
-      'id': 'ORD-001',
-      'time': '10:30 AM',
-      'payment': 'QRIS',
-      'amount': 58000,
-      'status': 'Completed',
-    },
-    {
-      'id': 'ORD-002',
-      'time': '11:15 AM',
-      'payment': 'Cash',
-      'amount': 35000,
-      'status': 'Completed',
-    },
-    {
-      'id': 'ORD-003',
-      'time': '12:20 PM',
-      'payment': 'QRIS',
-      'amount': 42000,
-      'status': 'Completed',
-    },
-    {
-      'id': 'ORD-004',
-      'time': '01:05 PM',
-      'payment': 'Cash',
-      'amount': 28000,
-      'status': 'Cancelled',
-    },
-  ];
+  List<Map<String, dynamic>> _salesData = [];
+  List<Map<String, dynamic>> _ordersData = [];
+  List<Map<String, dynamic>> _productsData = [];
+  List<Map<String, dynamic>> _transactionsData = [];
 
-  List<double> get _chartData {
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReport();
+  }
+
+  // LOAD REPORT DATA
+  Future<void> _loadReport() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final now = DateTime.now();
+
+      DateTime startDate;
+
+      if (_selectedPeriod == 0) {
+        startDate = DateTime(now.year, now.month, now.day);
+      } else if (_selectedPeriod == 1) {
+        startDate = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: now.weekday - 1));
+      } else {
+        startDate = DateTime(now.year, now.month, 1);
+      }
+
+      final start = _formatDateForApi(startDate);
+      final end = _formatDateForApi(now);
+
+      // Main report endpoints
+      final results = await Future.wait([
+        ApiService.get(
+          '/reports/sales?startDate=$start&endDate=$end&period=daily',
+        ),
+        ApiService.get('/reports/best-selling'),
+        ApiService.get('/orders'),
+      ]);
+
+      final salesResponse = results[0];
+      final productsResponse = results[1];
+      final ordersResponse = results[2];
+
+      if (salesResponse is! Map ||
+          productsResponse is! Map ||
+          ordersResponse is! Map) {
+        throw Exception('Invalid data format received from server');
+      }
+
+      final sales = salesResponse['data'];
+      final products = productsResponse['data'];
+      final orders = ordersResponse['data'];
+
+      if (sales is! List) {
+        throw Exception('Sales report data not found');
+      }
+
+      if (products is! List) {
+        throw Exception('Best-selling product data not found');
+      }
+
+      if (orders is! List) {
+        throw Exception('Order data not found');
+      }
+
+      final parsedSales = sales
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+
+      final parsedProducts = products
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+
+      final parsedOrders = orders
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+
+      // Transactions are optional so the main report can still load.
+      List<Map<String, dynamic>> parsedTransactions = [];
+
+      try {
+        final transactionResponse = await ApiService.get('/transactions');
+
+        if (transactionResponse is Map &&
+            transactionResponse['data'] is List) {
+          parsedTransactions = (transactionResponse['data'] as List)
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+        }
+      } catch (error) {
+        debugPrint('Could not load transactions: $error');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _salesData = parsedSales;
+        _productsData = parsedProducts;
+        _ordersData = parsedOrders;
+        _transactionsData = parsedTransactions;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = error.toString();
+      });
+    }
+  }
+
+  String _formatDateForApi(DateTime date) {
+    final year = date.year.toString();
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+
+    return '$year-$month-$day';
+  }
+
+  DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+
+    return DateTime.tryParse(value.toString())?.toLocal();
+  }
+
+  int _toInt(dynamic value) {
+    if (value is num) return value.toInt();
+
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  String _normalize(dynamic value) {
+    return value?.toString().trim().toLowerCase() ?? '';
+  }
+
+  // FILTER DATA BY SELECTED PERIOD
+  DateTime get _periodStart {
+    final now = DateTime.now();
+
     if (_selectedPeriod == 0) {
-      return [20, 35, 28, 55, 42, 75];
-    } else if (_selectedPeriod == 1) {
-      return [35, 60, 45, 80, 55, 90, 65];
+      return DateTime(now.year, now.month, now.day);
     }
 
-    return [45, 65, 50, 85, 70, 100];
-  }
-
-  List<String> get _chartLabels {
-    if (_selectedPeriod == 0) {
-      return ['8 AM', '10 AM', '12 PM', '2 PM', '4 PM', '6 PM'];
-    } else if (_selectedPeriod == 1) {
-      return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    if (_selectedPeriod == 1) {
+      return DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: now.weekday - 1));
     }
 
-    return ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6'];
+    return DateTime(now.year, now.month, 1);
   }
 
-  String get _revenue {
-    if (_selectedPeriod == 0) return 'Rp 385.000';
-    if (_selectedPeriod == 1) return 'Rp 2.450.000';
-    return 'Rp 8.750.000';
+  List<Map<String, dynamic>> _filterByPeriod(
+    List<Map<String, dynamic>> data,
+    String dateField,
+  ) {
+    final now = DateTime.now();
+
+    return data.where((item) {
+      final date = _parseDate(item[dateField]);
+
+      if (date == null) return false;
+
+      return !date.isBefore(_periodStart) && !date.isAfter(now);
+    }).toList();
   }
 
-  String get _orders {
-    if (_selectedPeriod == 0) return '18';
-    if (_selectedPeriod == 1) return '124';
-    return '436';
+  List<Map<String, dynamic>> get _filteredOrders {
+    return _filterByPeriod(_ordersData, 'createdAt');
   }
 
-  String get _completed {
-    if (_selectedPeriod == 0) return '15';
-    if (_selectedPeriod == 1) return '108';
-    return '389';
+  List<Map<String, dynamic>> get _filteredTransactions {
+    return _transactionsData.where((transaction) {
+      final date = _parseDate(transaction['createdAt']);
+
+      if (date == null) return false;
+
+      return !date.isBefore(_periodStart) &&
+          !date.isAfter(DateTime.now());
+    }).toList();
   }
 
-  String get _cancelled {
-    if (_selectedPeriod == 0) return '3';
-    if (_selectedPeriod == 1) return '16';
-    return '47';
+  // REVENUE AND TRANSACTION SUMMARY
+  int get _revenue {
+    return _salesData.fold<int>(
+      0,
+      (total, item) => total + _toInt(item['totalRevenue']),
+    );
+  }
+
+  int get _totalTransactions {
+    return _salesData.fold<int>(
+      0,
+      (total, item) => total + _toInt(item['totalTransactions']),
+    );
+  }
+
+  int get _completed {
+    return _filteredOrders.where((order) {
+      return _normalize(order['status']) == 'completed';
+    }).length;
+  }
+
+  int get _cancelled {
+    return _filteredOrders.where((order) {
+      return _normalize(order['status']) == 'cancelled';
+    }).length;
+  }
+
+  // PAYMENT METHODS
+  List<Map<String, dynamic>> get _paidTransactions {
+    return _filteredTransactions.where((transaction) {
+      return _normalize(transaction['paymentStatus']) == 'paid';
+    }).toList();
+  }
+
+  List<Map<String, dynamic>> _transactionsByMethod(String method) {
+    return _paidTransactions.where((transaction) {
+      return _normalize(transaction['paymentMethod']) == method;
+    }).toList();
+  }
+
+  int _paymentTotal(String method) {
+    return _transactionsByMethod(method).fold<int>(
+      0,
+      (total, transaction) => total + _toInt(transaction['amount']),
+    );
+  }
+
+  // RECENT ORDERS
+  List<Map<String, dynamic>> get _recentOrders {
+    final orders = [..._filteredOrders];
+
+    orders.sort((a, b) {
+      final dateA = _parseDate(a['createdAt']);
+      final dateB = _parseDate(b['createdAt']);
+
+      if (dateA == null || dateB == null) return 0;
+
+      return dateB.compareTo(dateA);
+    });
+
+    return orders.take(5).toList();
+  }
+
+  Map<String, dynamic>? _transactionForOrder(dynamic orderId) {
+    for (final transaction in _transactionsData) {
+      if (transaction['orderId']?.toString() == orderId?.toString()) {
+        return transaction;
+      }
+    }
+
+    return null;
+  }
+
+  String _paymentLabel(dynamic method) {
+    switch (_normalize(method)) {
+      case 'cash':
+        return 'Cash';
+      case 'qris':
+        return 'QRIS';
+      default:
+        return '-';
+    }
+  }
+
+  // FORMATTERS
+  String _formatCurrency(dynamic amount) {
+    final value = _toInt(amount).toString();
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < value.length; i++) {
+      if (i > 0 && (value.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+
+      buffer.write(value[i]);
+    }
+
+    return 'Rp $buffer';
+  }
+
+  String _formatTime(dynamic value) {
+    final date = _parseDate(value);
+
+    if (date == null) return '-';
+
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '$hour:$minute';
+  }
+
+  String _formatChartDate(String date) {
+    try {
+      final parsed = DateTime.parse(date);
+
+      if (_selectedPeriod == 0) {
+        return 'Today';
+      }
+
+      return '${parsed.day}/${parsed.month}';
+    } catch (_) {
+      return date;
+    }
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return const Color(0xFF25865A);
+      case 'cancelled':
+        return const Color(0xFFD04B4B);
+      default:
+        return const Color(0xFFB7791F);
+    }
+  }
+
+  String _statusText(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      case 'pending':
+        return 'Pending';
+      case 'confirmed':
+        return 'Confirmed';
+      case 'preparing':
+        return 'Preparing';
+      case 'ready':
+        return 'Ready to Serve';
+      default:
+        return status;
+    }
   }
 
   @override
@@ -99,28 +373,85 @@ class _ReportsPageState extends State<ReportsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FB),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 24),
-              _buildPeriodFilter(),
-              const SizedBox(height: 20),
-              _buildRevenueCard(),
-              const SizedBox(height: 16),
-              _buildOrderOverview(),
-              const SizedBox(height: 24),
-              _buildSalesChart(),
-              const SizedBox(height: 24),
-              _buildPaymentBreakdown(),
-              const SizedBox(height: 24),
-              _buildBestSellingProducts(),
-              const SizedBox(height: 24),
-              _buildRecentTransactions(),
-            ],
-          ),
+        child: _isLoading
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: AppColors.primary,
+                ),
+              )
+            : _errorMessage != null
+                ? _buildErrorState()
+                : RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: _loadReport,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildHeader(),
+                          const SizedBox(height: 24),
+                          _buildPeriodFilter(),
+                          const SizedBox(height: 20),
+                          _buildRevenueCard(),
+                          const SizedBox(height: 16),
+                          _buildOrderOverview(),
+                          const SizedBox(height: 24),
+                          _buildSalesChart(),
+                          const SizedBox(height: 24),
+                          _buildPaymentBreakdown(),
+                          const SizedBox(height: 24),
+                          _buildBestSellingProducts(),
+                          const SizedBox(height: 24),
+                          _buildRecentTransactions(),
+                        ],
+                      ),
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(25),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 50,
+              color: Color(0xFFD04B4B),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Failed to Load Report',
+              style: GoogleFonts.poppins(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _errorMessage ?? 'An error occurred',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _loadReport,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Try Again'),
+            ),
+          ],
         ),
       ),
     );
@@ -158,9 +489,7 @@ class _ReportsPageState extends State<ReportsPage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: const Color(0xFFF0E9EA),
-            ),
+            border: Border.all(color: const Color(0xFFF0E9EA)),
           ),
           child: const Icon(
             Icons.bar_chart_rounded,
@@ -177,52 +506,49 @@ class _ReportsPageState extends State<ReportsPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFF0E9EA),
-        ),
+        border: Border.all(color: const Color(0xFFF0E9EA)),
       ),
       child: Row(
-        children: List.generate(
-          _periods.length,
-          (index) {
-            final isSelected = _selectedPeriod == index;
+        children: List.generate(_periods.length, (index) {
+          final isSelected = _selectedPeriod == index;
 
-            return Expanded(
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedPeriod = index;
-                  });
-                },
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
+          return Expanded(
+            child: InkWell(
+              onTap: () async {
+                if (_selectedPeriod == index) return;
+
+                setState(() {
+                  _selectedPeriod = index;
+                });
+
+                await _loadReport();
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primary
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  _periods[index],
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: isSelected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     color: isSelected
-                        ? AppColors.primary
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    _periods[index],
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? Colors.white
-                          : Colors.grey.shade600,
-                    ),
+                        ? Colors.white
+                        : Colors.grey.shade600,
                   ),
                 ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -267,7 +593,7 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            _revenue,
+            _formatCurrency(_revenue),
             style: GoogleFonts.poppins(
               fontSize: 29,
               fontWeight: FontWeight.w800,
@@ -284,7 +610,7 @@ class _ReportsPageState extends State<ReportsPage> {
               ),
               const SizedBox(width: 7),
               Text(
-                '$_orders transactions',
+                '$_totalTransactions transactions',
                 style: GoogleFonts.poppins(
                   fontSize: 12,
                   color: Colors.white.withValues(alpha: 0.85),
@@ -303,7 +629,7 @@ class _ReportsPageState extends State<ReportsPage> {
         Expanded(
           child: _statCard(
             title: 'Completed',
-            value: _completed,
+            value: '$_completed',
             icon: Icons.check_circle_outline_rounded,
             iconColor: const Color(0xFF25865A),
             iconBg: const Color(0xFFE5F5EC),
@@ -313,7 +639,7 @@ class _ReportsPageState extends State<ReportsPage> {
         Expanded(
           child: _statCard(
             title: 'Cancelled',
-            value: _cancelled,
+            value: '$_cancelled',
             icon: Icons.cancel_outlined,
             iconColor: const Color(0xFFD04B4B),
             iconBg: const Color(0xFFFCE9E9),
@@ -335,9 +661,7 @@ class _ReportsPageState extends State<ReportsPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFF0E9EA),
-        ),
+        border: Border.all(color: const Color(0xFFF0E9EA)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,11 +673,7 @@ class _ReportsPageState extends State<ReportsPage> {
               color: iconBg,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: 20,
-            ),
+            child: Icon(icon, color: iconColor, size: 20),
           ),
           const SizedBox(height: 12),
           Text(
@@ -378,12 +698,19 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   Widget _buildSalesChart() {
-    final data = _chartData;
-    final labels = _chartLabels;
+    final data = [..._salesData];
 
-    final maxValue = data.reduce(
-      (a, b) => a > b ? a : b,
-    );
+    data.sort((a, b) {
+      return a['date'].toString().compareTo(b['date'].toString());
+    });
+
+    final values = data
+        .map((item) => _toInt(item['totalRevenue']))
+        .toList();
+
+    final maxValue = values.isEmpty
+        ? 1
+        : values.reduce((a, b) => a > b ? a : b);
 
     return _sectionCard(
       child: Column(
@@ -394,37 +721,38 @@ class _ReportsPageState extends State<ReportsPage> {
             subtitle: 'Revenue performance',
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            height: 170,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(
-                data.length,
-                (index) {
-                  final height = (data[index] / maxValue) * 125;
+          if (data.isEmpty)
+            _emptyMessage('No sales data available yet')
+          else
+            SizedBox(
+              height: 170,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(data.length, (index) {
+                  final height = maxValue == 0
+                      ? 0.0
+                      : (values[index] / maxValue) * 125;
 
                   return Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Container(
-                            height: height,
+                            height: height < 3 ? 3 : height,
                             decoration: BoxDecoration(
                               color: AppColors.primary.withValues(
-                                alpha: index == data.length - 1
-                                    ? 1
-                                    : 0.35 + (index / data.length) * 0.4,
+                                alpha: index == data.length - 1 ? 1 : 0.4,
                               ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            labels[index],
+                            _formatChartDate(
+                              data[index]['date'].toString(),
+                            ),
                             textAlign: TextAlign.center,
                             style: GoogleFonts.poppins(
                               fontSize: 8,
@@ -435,40 +763,63 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                     ),
                   );
-                },
+                }),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
   Widget _buildPaymentBreakdown() {
+    final cashTransactions = _transactionsByMethod('cash');
+    final qrisTransactions = _transactionsByMethod('qris');
+
+    final cashTotal = _paymentTotal('cash');
+    final qrisTotal = _paymentTotal('qris');
+
+    if (_paidTransactions.isEmpty) {
+      return _sectionCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionHeader(
+              title: 'Payment Methods',
+              subtitle: 'Payment distribution',
+            ),
+            const SizedBox(height: 16),
+            _emptyMessage(
+              _transactionsData.isEmpty
+                  ? 'Transaction data is not available.'
+                  : 'No paid transactions for this period.',
+            ),
+          ],
+        ),
+      );
+    }
+
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionHeader(
             title: 'Payment Methods',
-            subtitle: 'Transaction distribution',
+            subtitle: 'Paid transaction distribution',
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           _paymentRow(
-            icon: Icons.money_rounded,
             title: 'Cash',
-            amount: 'Rp 1.125.000',
-            percentage: '45%',
-            progress: 0.45,
+            icon: Icons.payments_outlined,
+            count: cashTransactions.length,
+            amount: cashTotal,
             color: const Color(0xFF25865A),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           _paymentRow(
-            icon: Icons.qr_code_rounded,
             title: 'QRIS',
-            amount: 'Rp 1.325.000',
-            percentage: '55%',
-            progress: 0.55,
+            icon: Icons.qr_code_rounded,
+            count: qrisTransactions.length,
+            amount: qrisTotal,
             color: AppColors.primary,
           ),
         ],
@@ -477,71 +828,52 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   Widget _paymentRow({
-    required IconData icon,
     required String title,
-    required String amount,
-    required String percentage,
-    required double progress,
+    required IconData icon,
+    required int count,
+    required int amount,
     required Color color,
   }) {
-    return Column(
+    return Row(
       children: [
-        Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: color,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF302826),
-                    ),
-                  ),
-                  Text(
-                    amount,
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              percentage,
-              style: GoogleFonts.poppins(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
-            ),
-          ],
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: color, size: 20),
         ),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 7,
-            backgroundColor: const Color(0xFFF0E9EA),
-            valueColor: AlwaysStoppedAnimation<Color>(color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF302826),
+                ),
+              ),
+              Text(
+                '$count transactions',
+                style: GoogleFonts.poppins(
+                  fontSize: 10,
+                  color: Colors.grey.shade500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          _formatCurrency(amount),
+          style: GoogleFonts.poppins(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF302826),
           ),
         ),
       ],
@@ -549,41 +881,21 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   Widget _buildBestSellingProducts() {
-    final products = [
-      {
-        'name': 'Tori Paitan Ramen',
-        'sold': '86 sold',
-        'revenue': 'Rp 2.408.000',
-      },
-      {
-        'name': 'Shoyu Ramen',
-        'sold': '64 sold',
-        'revenue': 'Rp 1.600.000',
-      },
-      {
-        'name': 'Miso Ramen',
-        'sold': '52 sold',
-        'revenue': 'Rp 1.404.000',
-      },
-      {
-        'name': 'Gyoza',
-        'sold': '38 sold',
-        'revenue': 'Rp 570.000',
-      },
-    ];
+    final products = _productsData.take(5).toList();
 
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionHeader(
-            title: 'Best Selling Products',
-            subtitle: 'Top menu items',
+            title: 'Best-Selling Products',
+            subtitle: 'Top-selling menu items',
           ),
           const SizedBox(height: 18),
-          ...List.generate(
-            products.length,
-            (index) {
+          if (products.isEmpty)
+            _emptyMessage('No products have been sold yet')
+          else
+            ...List.generate(products.length, (index) {
               final product = products[index];
 
               return Padding(
@@ -615,7 +927,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            product['name']!,
+                            product['productName']?.toString() ?? '-',
                             style: GoogleFonts.poppins(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -623,7 +935,7 @@ class _ReportsPageState extends State<ReportsPage> {
                             ),
                           ),
                           Text(
-                            product['sold']!,
+                            '${_toInt(product['totalSold'])} sold',
                             style: GoogleFonts.poppins(
                               fontSize: 10,
                               color: Colors.grey.shade500,
@@ -633,7 +945,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                     ),
                     Text(
-                      product['revenue']!,
+                      _formatCurrency(product['totalRevenue']),
                       style: GoogleFonts.poppins(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
@@ -643,7 +955,14 @@ class _ReportsPageState extends State<ReportsPage> {
                   ],
                 ),
               );
-            },
+            }),
+          const SizedBox(height: 10),
+          Text(
+            'Best-selling product data is calculated from all paid transactions.',
+            style: GoogleFonts.poppins(
+              fontSize: 9,
+              color: Colors.grey.shade500,
+            ),
           ),
         ],
       ),
@@ -651,6 +970,8 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   Widget _buildRecentTransactions() {
+    final orders = _recentOrders;
+
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,18 +981,23 @@ class _ReportsPageState extends State<ReportsPage> {
             subtitle: 'Latest orders',
           ),
           const SizedBox(height: 16),
-          ...List.generate(
-            _transactions.length,
-            (index) {
-              final transaction = _transactions[index];
-              final isCancelled =
-                  transaction['status'] == 'Cancelled';
+          if (orders.isEmpty)
+            _emptyMessage('No orders available for this period')
+          else
+            ...List.generate(orders.length, (index) {
+              final order = orders[index];
+
+              final status = order['status']?.toString() ?? 'pending';
+              final statusColor = _statusColor(status);
+
+              final transaction = _transactionForOrder(order['id']);
+              final paymentMethod = _paymentLabel(
+                transaction?['paymentMethod'],
+              );
 
               return Padding(
                 padding: EdgeInsets.only(
-                  bottom: index == _transactions.length - 1
-                      ? 0
-                      : 14,
+                  bottom: index == orders.length - 1 ? 0 : 14,
                 ),
                 child: Row(
                   children: [
@@ -679,18 +1005,16 @@ class _ReportsPageState extends State<ReportsPage> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: isCancelled
-                            ? const Color(0xFFFCE9E9)
-                            : const Color(0xFFE5F5EC),
+                        color: statusColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        isCancelled
-                            ? Icons.close_rounded
-                            : Icons.check_rounded,
-                        color: isCancelled
-                            ? const Color(0xFFD04B4B)
-                            : const Color(0xFF25865A),
+                        status.toLowerCase() == 'completed'
+                            ? Icons.check_rounded
+                            : status.toLowerCase() == 'cancelled'
+                                ? Icons.close_rounded
+                                : Icons.receipt_long_rounded,
+                        color: statusColor,
                         size: 20,
                       ),
                     ),
@@ -700,7 +1024,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            transaction['id'],
+                            order['orderCode']?.toString() ?? '-',
                             style: GoogleFonts.poppins(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -708,26 +1032,24 @@ class _ReportsPageState extends State<ReportsPage> {
                             ),
                           ),
                           Text(
-                            '${transaction['time']} • ${transaction['payment']}',
+                            '${_formatTime(order['createdAt'])} • Payment: $paymentMethod',
                             style: GoogleFonts.poppins(
                               fontSize: 9,
                               color: Colors.grey.shade500,
                             ),
                           ),
                           Text(
-                            transaction['status'],
+                            _statusText(status),
                             style: GoogleFonts.poppins(
                               fontSize: 9,
-                              color: isCancelled
-                                  ? const Color(0xFFD04B4B)
-                                  : const Color(0xFF25865A),
+                              color: statusColor,
                             ),
                           ),
                         ],
                       ),
                     ),
                     Text(
-                      _formatCurrency(transaction['amount']),
+                      _formatCurrency(order['totalAmount']),
                       style: GoogleFonts.poppins(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
@@ -737,25 +1059,36 @@ class _ReportsPageState extends State<ReportsPage> {
                   ],
                 ),
               );
-            },
-          ),
+            }),
         ],
       ),
     );
   }
 
-  Widget _sectionCard({
-    required Widget child,
-  }) {
+  Widget _emptyMessage(String message) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(
+            fontSize: 10,
+            color: Colors.grey.shade500,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard({required Widget child}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFF0E9EA),
-        ),
+        border: Border.all(color: const Color(0xFFF0E9EA)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -793,20 +1126,5 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
       ],
     );
-  }
-
-  String _formatCurrency(int amount) {
-    final value = amount.toString();
-    final buffer = StringBuffer();
-
-    for (int i = 0; i < value.length; i++) {
-      if (i > 0 && (value.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-
-      buffer.write(value[i]);
-    }
-
-    return 'Rp $buffer';
   }
 }
